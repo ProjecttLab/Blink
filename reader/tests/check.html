@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Blink reader tests</title>
+<style>body{font:14px monospace;margin:10px}iframe{border:1px solid gray;position:absolute;left:400px;top:0;transform:scale(.6);transform-origin:top left}article{border-bottom:1px solid #d4dae2;width:365px;padding:3px}h1{font-size:18px}</style>
+<h1 id="report">Running checks</h1>
+<div id="results"></div>
+<iframe id="app" width="1360" height="820" src="../Blink-Reader.html"></iframe>
+<script>
+const f=document.getElementById('app'),r=document.getElementById('results');
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let passes=0,failures=0;
+function check(ok,name){
+ const el=document.createElement('article');el.style.color=ok?'#095838':'#b31e30';el.innerText=(ok?'PASS ':'FAIL ')+name;r.append(el);
+ if(ok)passes++;else failures++;
+}
+f.onload=async()=>{
+ try{
+ const w=f.contentWindow,doc=f.contentDocument,$=id=>doc.getElementById(id),all=s=>Array.from(doc.querySelectorAll(s));
+ const text=id=>$(id)?.textContent??'';
+ const click=id=>$(id).click();
+ function search(q){$('query').value=q;$('query').dispatchEvent(new Event('input'))}
+ const eml=s=>new TextEncoder().encode(s.replace(/\n/g,'\r\n'));
+ const open=s=>w.BlinkReader.openEml(eml(s));
+ const fits=()=>['page','list','reader','mailbox','shell'].every(id=>$(id).scrollWidth<=$(id).clientWidth+2);
+ const size=async(width,height)=>{f.width=width;f.height=height;await sleep(110)};
+ await sleep(100);
+ check(all('.row').length===7,'Sample inbox loads');
+ check(text('copyCode')==='Copy code'&&all('.codeValue')[0]?.textContent==='847261','Code detected from body');
+ check(fits(),'Wide layout stays in viewport');
+ click('updates');check($('dialog').open&&text('dialogBody').includes('Blink Reader')&&$('downloadNow').hidden,'Updates dialog opens without downloading');click('close');
+ click('light');click('dark');check(doc.documentElement.dataset.scheme==='dark','Dark appearance');
+ click('light');click('next');check(text('letter').includes('Registration is open'),'Next message');
+ click('previous');check(text('letter').includes('sign-in code'),'Previous message');
+ click('detailsBtn');check(!$('details').hidden&&text('details').includes('security@'),'Show sender details');
+ search('slides');check(all('.row').length===1,'Body search');
+ click('quoted');check(!$('earlier').hidden,'Expand quoted history');
+ search('no results for this phrase');check(all('.row').length===0&&$('mark').disabled,'Empty result state');
+ click('reset');check(all('.row').length===7,'Clear filter');
+ click('star');all('[data-folder="star"]')[0].click();check(all('.row').length===3,'Star and filter');
+ click('star');check(all('.row').length===2,'Unstar from starred');
+ all('[data-folder="codes"]')[0].click();check(all('.row').length===1,'Codes view');
+ all('[data-folder="inbox"]')[0].click();all('[data-account="2"]')[0].click();
+ check(all('.row').length===3,'Filter by account');
+ click('focus');check(!$('mailbox').offsetWidth,'Focus mode');
+ click('focus');click('font');all('[data-size="largest"]')[0].click();
+ check(w.getComputedStyle(all('.message')[0]).fontSize==='22px','Extra large body');
+ click('font');all('[data-size="standard"]')[0].click();
+ const rich='From: =?UTF-8?Q?Riya_Mehta?= <riya@site.example>\nTo: A <a@test.example>\nSubject: =?UTF-8?B?Q2Fmw6kg4pyT?=\nContent-Type: multipart/mixed; boundary="B-0"\n\n--B-0\nContent-Type: text/html; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n<style>body{color:red}</style><p>Project &amp; report</p><p>Line two =E2=9C=93</p><div hidden>Hidden preheader</div><img src=3D"https://tracker.invalid/img"><script>window.bad=3D1;<\/script>\n--B-0\nContent-Type: application/pdf; name="file.pdf"\nContent-Disposition: attachment; filename="file.pdf"\nContent-Transfer-Encoding: base64\n\nU29tZSByYW5kb20gYmluYXJ5\n--B-0--\n';
+ open(rich);
+ check(text('letter').includes('Café ✓')&&text('letter').includes('Riya Mehta'),'Encoded headers');
+ check(text('letter').includes('Project & report')&&text('letter').includes('Line two ✓'),'HTML, QP and entities');
+ check(!text('letter').includes('Hidden preheader')&&!w.bad&&all('#letter img,#letter script,#letter style').length===0,'No active mail markup');
+ check(text('letter').includes('file.pdf')&&!text('letter').includes('U29tZS'),'Attachment name without data');
+ open('From: abc\nSubject: plain\nContent-Type: multipart/alternative; boundary=x\n\n--x\nContent-Type: text/plain\nContent-Transfer-Encoding: base64\n\nSGVsbG8gY29sbGVnZQ==\n--x\nContent-Type: text/html\n\n<b>Hello college</b>\n--x--\n');
+ check(all('.message')[0].textContent==='Hello college','One copy of multipart body');
+ open('From: हम\nSubject: नमस्ते\nContent-Type: text/plain; charset=UTF-8\n\nनागपुर में आपका स्वागत है।');
+ check(text('letter').includes('नागपुर')&&text('letter').includes('नमस्ते'),'UTF-8 display');
+ open('Subject: Order no. 108230\n\nOrder 108230 shipped.');
+ check(!$('copyCode'),'Order numbers left alone');
+ open('Subject: Login OTP\n\nYour OTP is 004529. Do not share it.');
+ check(all('.codeValue')[0]?.textContent==='004529','OTP with leading zeros');
+ const big='longtext'.repeat(60);
+ w.BlinkReader.load([{sender:big,subject:big,address:'<img src=x onerror=alert(1)>',account:big,body:big+'\\n\\nEnd of message'}, {sender:'A',body:'ok'}]);
+ check(text('letter').includes('End of message')&&all('#details img').length===0,'Long message, escaped headers');
+ await size(1120,630);check(fits(),'Long words at 1120 px');
+ await size(770,510);check(fits(),'Long words at 770 px');
+ await size(375,680);all('.row')[0].click();check(fits()&&$('reader').offsetWidth>0&&$('mailbox').offsetWidth===0,'Phone-width reader');
+ click('back');check($('reader').offsetWidth===0&&$('mailbox').offsetWidth>0,'Narrow back action');
+ click('menu');check($('side').offsetWidth>0,'Narrow navigation');
+ click('closeNav');await size(320,460);all('.row')[0].click();check(fits(),'Small window at 320 px');
+ await size(1360,830);w.BlinkReader.clear();check(all('.row').length===0&&!text('letter').includes('longtext'),'Clear messages');
+ const dt=new w.DataTransfer();
+ dt.items.add(new w.File([eml(rich)],'fixture.eml',{type:'message/rfc822'}));$('files').files=dt.files;$('files').dispatchEvent(new Event('change'));
+ await sleep(200);check(text('letter').includes('Café ✓')&&text('source')==='Local files','Open local .eml file');
+ click('source');click('clear');check(all('.row').length===7,'Return to samples');
+ }catch(error){check(false,String(error)+' at '+error.stack)}
+ document.getElementById('report').textContent=passes+' passed · '+failures+' failed';
+};
+</script>
+</html>

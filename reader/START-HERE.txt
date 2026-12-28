@@ -1,0 +1,16 @@
+Blink Reader
+
+1. Extract the whole ZIP to a folder you can keep.
+2. Open Blink-Reader.html with Microsoft Edge or Google Chrome.
+3. Click Open emails and select your .eml files. The initial examples are fictional.
+
+The reader works locally, with no sign-in. It does not receive new Gmail notifications.
+Only your theme and font size are remembered. Closing the window clears the inbox.
+
+In the sidebar, choose Updates and then Check for updates to contact GitHub.
+If you want a copy, select Download ZIP. The reader verifies the ZIP before
+saving it. Extract the new copy to a separate folder and open its HTML file.
+The optional icon is in the icons folder. Your installed Blink app stays in place.
+
+Official downloads
+https://github.com/ProjecttLab/Blink/releases

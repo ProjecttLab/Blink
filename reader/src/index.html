@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src https://raw.githubusercontent.com/ProjecttLab/Blink/main/updates/reader.json https://raw.githubusercontent.com/ProjecttLab/Blink/main/packages/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blink · Mail reader</title>
+<link rel="icon" href="data:image/png;base64,@@FAV@@">
+<style>
+@font-face{font-family:DM;src:url(data:font/ttf;base64,@@REG@@) format('truetype');font-weight:400}
+@font-face{font-family:DM;src:url(data:font/ttf;base64,@@BOLD@@) format('truetype');font-weight:700}
+@@STYLE@@
+</style>
+<!-- @@LICENSE@@ -->
+<body>
+<div id="shell">
+ <aside id="side">
+  <div class="brand"><img width="38" height="38" src="data:image/svg+xml;base64,@@LOGO@@" alt=""><strong>Blink</strong><button id="closeNav" class="iconOnly" aria-label="Close sidebar" data-icon="close"></button></div>
+  <div class="scrollnav">
+    <button class="primary" id="open"><i data-icon="folder"></i>Open emails</button>
+    <input id="files" type="file" accept=".eml,message/rfc822" multiple hidden>
+    <nav id="folders" aria-label="Mailboxes"></nav>
+    <div id="accountsLabel" class="label">Accounts</div>
+    <nav id="accounts" aria-label="Filter by account"></nav>
+  </div>
+  <div id="sideFooter">
+    <button id="updates"><i data-icon="download"></i><span>Updates</span><i data-icon="right"></i></button>
+    <button id="source"><i data-icon="info"></i><span>Sample inbox</span><i data-icon="right"></i></button>
+    <div id="themes" aria-label="Appearance"><button id="light" data-theme="light"><i data-icon="sun"></i>Light</button><button id="dark" data-theme="dark"><i data-icon="moon"></i>Dark</button></div>
+  </div>
+ </aside>
+ <button id="scrim" aria-label="Dismiss sidebar" tabindex="-1"></button>
+ <section id="mailbox" aria-label="Message list">
+  <header class="listHead">
+   <div class="listTitle"><button id="menu" class="iconOnly" data-icon="menu" aria-label="Show sidebar"></button><h1 id="heading">Inbox</h1><span id="count"></span>
+   <button id="sort" class="iconOnly" aria-label="Newest first. Change sort order" title="Newest first. Change sort order" data-icon="desc"></button></div>
+   <div class="find"><i data-icon="search"></i><input id="query" type="search" placeholder="Search mail" autocomplete="off" aria-label="Search mail" spellcheck="false"><kbd>Ctrl K</kbd></div>
+  </header>
+  <div id="list"></div>
+ </section>
+ <main id="reader" aria-label="Message">
+  <div class="toolbar">
+    <button id="back" class="iconOnly" aria-label="Back to list" data-icon="back"></button>
+    <button id="focus" aria-label="Focus on message" data-icon="focus" class="iconOnly"></button>
+    <span class="divider"></span>
+    <button id="star" class="iconOnly" data-icon="star" aria-label="Star message" disabled></button>
+    <button id="mark" class="iconOnly" data-icon="mail" aria-label="Mark unread" disabled></button>
+    <button id="copy" class="iconOnly" data-icon="copy" aria-label="Copy message text" disabled></button>
+    <button id="font" class="iconOnly" aria-label="Change text size">Aa</button>
+    <span class="spacer"></span><span id="position"></span>
+    <button id="previous" class="iconOnly" data-icon="left" aria-label="Previous email" disabled></button>
+    <button id="next" class="iconOnly" data-icon="right" aria-label="Next email" disabled></button>
+  </div>
+  <div id="page" tabindex="0"><article id="letter"></article></div>
+ </main>
+</div>
+<div id="drop" hidden><i data-icon="folder"></i><strong>Drop .eml files to open</strong></div>
+<dialog id="dialog"><div class="modalHead"><h2 id="dialogTitle"></h2><button class="iconOnly" id="close" aria-label="Close" data-icon="close"></button></div><div id="dialogBody"></div></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script>
+@@MAIL@@
+@@APP@@
+</script>
+</body>
+</html>
