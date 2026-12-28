@@ -1,0 +1,66 @@
+name: Blink Reader
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'reader/**'
+      - 'updates/reader.json'
+      - 'packages/Blink-Reader-*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blink-reader-release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Rebuild and check reader
+        run: |
+          node reader/build.cjs
+          git diff --exit-code --stat -- reader/Blink-Reader.html
+          node reader/tests/core.cjs
+          node reader/tests/updates.cjs
+          python3 reader/package.py --check
+      - name: Test the UI in Chrome
+        run: python3 reader/tests/browser.py
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Publish a new reader package once
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(jq -er '.version' updates/reader.json)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="reader-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag exists. Leaving the release untouched."
+            exit 0
+          fi
+          package="packages/Blink-Reader-$version.zip"
+          test -f "$package"
+          test "$(sha256sum "$package" | cut -d ' ' -f1)" = "$(jq -er '.sha256' updates/reader.json)"
+          gh release create "$tag" "$package" updates/reader.json reader/icons/Blink.ico \
+            --target "$GITHUB_SHA" --latest=false \
+            --title "Blink Reader $version" \
+            --notes "Standalone reader for saved .eml files. Extract the ZIP and open Blink-Reader.html in Edge or Chrome. Use Updates in this reader to check for future versions. This download leaves the installed Windows Gmail notifier untouched."
