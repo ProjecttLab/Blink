@@ -1,31 +1,43 @@
-# Blink Reader
+# Blink Desktop
 
-[**Download the reader ZIP for Windows**](https://raw.githubusercontent.com/ProjecttLab/Blink/main/packages/Blink-Reader-1.0.0.zip) · [Releases](https://github.com/ProjecttLab/Blink/releases) · [Reader guide](reader/README.md)
+[**Download Blink-Setup.exe for Windows x64**](https://github.com/ProjecttLab/Blink/releases/latest/download/Blink-Setup.exe) · [Release notes and checksums](https://github.com/ProjecttLab/Blink/releases) · [Windows build and test history](https://github.com/ProjecttLab/Blink/actions/workflows/desktop.yml)
 
-Open saved `.eml` messages on your computer. Search across accounts, focus on a conversation, expand quoted replies or copy a verification code. The reader includes light and dark themes, four text sizes and a Windows icon with 17 sizes.
+Blink Desktop checks Gmail in the background and shows a tray notification when new unread messages arrive. Search by sender or content, switch accounts, expand a conversation, copy a verification code, or open saved .eml files. The reader includes a focus view, four text sizes and light and dark themes.
 
-## Get started
+## First installation
 
-1. Extract the ZIP and open **Blink-Reader.html** in Microsoft Edge or Chrome.
-2. Choose **Open emails** or drag in your `.eml` files. The sample mailbox is fictional.
-3. Use **Updates → Check for updates → Download ZIP** when you want another copy. Extract the new folder and open its HTML file.
+1. Download the Windows x64 installer above. The installer is not Authenticode-signed. Check the download against the SHA256SUMS.txt on the same release. Follow your Windows security settings.
+2. Run setup. The default installation is per user in `%LOCALAPPDATA%\Programs\ProjecttLab\BlinkDesktop`. Desktop and startup shortcuts are optional. If necessary, install [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+3. Open **Blink Desktop** from Start. Choose **Accounts → Connect Gmail** and enter your address and a dedicated 16-character Google app password in the Windows dialog. Keep credentials out of chats and GitHub. Never enter your normal Google password.
+4. The first sync loads the latest messages without notifying about old mail. The next checks run every minute while Blink is open. **Refresh inbox** starts a manual check. Close the window to leave Blink in the tray. To quit, right-click the tray icon and choose **Exit Blink**.
 
-The reader runs locally and does not require sign-in. Update checks contact GitHub on request. The download is checked against the size and SHA-256 in the [reader manifest](updates/reader.json) before the browser saves it.
+This is a separate installation from older Blink applications. It does not migrate accounts, settings or messages. Close the old notifier if you see duplicate alerts.
 
-## Windows notifier compatibility
+## Accounts and mail
 
-This repository contains the standalone reader. It has no live Gmail sync and does not replace the existing Windows Blink notifier. The notifier needs its own integration before its Updates tab can be relied on to offer this download. Reader releases use the `reader-v` tag prefix and a separate product ID.
+[Google app passwords](https://support.google.com/mail/answer/185833) require two-step verification and may be unavailable for managed accounts or Advanced Protection. Blink Desktop currently uses Gmail IMAP with a dedicated app password. It does not support OAuth sign-in. Do not weaken account protections to use this app. A Google app password is a credential with broader capabilities than reading this inbox. Disconnect in Blink to remove the saved sign-in, and revoke the password in Google Account settings when it is no longer needed.
 
-## Build and release
+Account settings are protected using Windows DPAPI for the current Windows user. Blink connects directly to Gmail over TLS, opens the inbox read-only, and keeps up to 25 recent messages per account in memory. The app fetches text parts up to 1 MiB. It does not send mail, fetch attachment contents or load remote images. Use **Accounts → Open Gmail in browser** for attachments or full HTML. Changes to read status and stars apply only to the current session. Clipboard and Windows notification history are managed by Windows.
 
-The [source](reader/src), [tests](reader/tests), [icon files](reader/icons) and [build instructions](reader/README.md) are included. Run the following commands at the repository root with Node 22 or later, Python 3 and Chrome.
+## Updates
 
-```sh
-node reader/build.cjs
-node reader/tests/core.cjs
-python3 reader/package.py --check
-node reader/tests/updates.cjs
-python3 reader/tests/browser.py
+Choose **Updates → Check for updates**. The Windows app only accepts stable desktop release tags like `v2.0.0` with a `Blink-Setup.exe` asset from this repository. **Download** checks the file size and GitHub’s SHA-256 digest. **Install and close Blink** asks for confirmation, rechecks the file and starts the installer. Keep the default installation folder for upgrades. Downloading alone leaves the running version in place.
+
+The **Apps → Installed apps** entry in Windows removes Blink Desktop. Uninstalling also clears the app’s local account store. It does not delete Gmail messages.
+
+## Development
+
+The [Windows source](desktop) uses .NET 10, WinForms, WebView2, MailKit and Inno Setup. Build on Windows x64 with Node.js, the .NET 10 SDK and Inno Setup 6. From the repository root, run
+
+```powershell
+node desktop/build.cjs
+dotnet publish desktop/Blink.csproj -c Release -r win-x64 --self-contained true -o desktop/publish
+Copy-Item reader/type/OFL.txt desktop/publish/DM-Sans-LICENSE.txt
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" desktop/Setup.iss
 ```
 
-For a new version, increase `reader/VERSION`, rebuild the reader and run `python3 reader/package.py` to create a fresh versioned ZIP and manifest. Keep older ZIPs in place. Update the download link above, run the checks and commit the source, built HTML, new package and manifest together. The [release workflow](.github/workflows/reader.yml) runs the checks on main before creating a reader release. It skips tags that already have a release.
+Increase the version in `desktop/Blink.csproj` for each release. The Windows workflow builds and installs the app on a fresh runner, checks the update logic and protected storage, opens the Updates screen, repeats the installation and verifies uninstallation before publishing. Existing releases are never replaced. These tests use synthetic data, with no live Google credentials.
+
+## Standalone reader
+
+[Download the offline reader](https://github.com/ProjecttLab/Blink/releases/download/reader-v1.0.0/Blink-Reader-1.0.0.zip) or see the [reader guide](reader/README.md). This earlier .eml reader has its own `reader-v` releases and no Gmail connection. Use the Windows installer at the top for live email notifications.
