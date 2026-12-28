@@ -1,0 +1,15 @@
+#sync{justify-content:flex-start;text-align:left;width:100%;padding:9px 10px;gap:9px;color:var(--muted);font-size:13px}
+#sync svg{width:17px}
+.welcome{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:440px;margin:12vh auto 0;gap:17px}
+.welcome .mark{background:var(--soft);color:var(--accent);padding:20px;border-radius:25px}
+.welcome svg{width:45px;height:45px}
+.welcome p{font-size:16px;color:var(--muted);max-width:345px;line-height:1.6}
+.welcome .primary{max-width:220px}
+.welcome .more{margin:0;background:none}
+.accountEntry{padding:12px;margin:8px 0;border-radius:12px;background:var(--shade);overflow-wrap:anywhere}
+.accountEntry div{color:var(--muted);font-size:13px}
+#dialogBody .accountEntry button{width:auto;font-size:13px;padding:5px 8px}
+#dialogBody #installNow,#dialogBody #addGmail{color:#fff;background:var(--purple)}
+#dialogBody #quitBlink{background:transparent;color:var(--muted)}
+@media(max-height:580px){.welcome{margin-top:5px}}
+
