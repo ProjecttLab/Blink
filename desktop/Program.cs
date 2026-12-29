@@ -36,6 +36,11 @@ internal sealed class Shell : Form
     readonly CancellationTokenSource close=new();
     readonly List<Inbox> accounts=[];
     readonly AccountStore store;
+    readonly AlertLog ledger;
+    readonly Notifications alerts;
+    readonly ToolStripMenuItem sound=new("Ring for new mail");
+    readonly ToolStripMenuItem pending=new("Pending emails");
+    bool saveFailure;
     readonly string root;
     readonly bool smoke,background;
     readonly EventWaitHandle? signal;
@@ -53,6 +58,8 @@ internal sealed class Shell : Form
         root=smoke?Path.Combine(Path.GetTempPath(),"BlinkSmoke-"+Guid.NewGuid().ToString("N")):Program.Root;
         Directory.CreateDirectory(root);
         store=new(root);
+        ledger=AlertLog.Load(root);
+        alerts=new(ledger,OpenAlert,SaveAlerts,smoke?()=>{}:null);
         Text="Blink Desktop";Width=1220;Height=820;MinimumSize=new Size(480,470);
         StartPosition=FormStartPosition.CenterScreen;
         using(var src=Program.Resource("blink.ico")){using var icon=new Icon(src,48,48);Icon=(Icon)icon.Clone();}
@@ -61,6 +68,13 @@ internal sealed class Shell : Form
         tray.ContextMenuStrip=new ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("Open Blink",null,(_,_)=>Reveal());
         tray.ContextMenuStrip.Items.Add("Refresh inbox",null,async(_,_)=>await Sync());
+        pending.Click+=(_,_)=>alerts.Expand();
+        pending.Enabled=false;
+        tray.ContextMenuStrip.Items.Add(pending);
+        sound.Checked=ledger.Sound;
+        sound.Click+=(_,_)=>{ledger.Sound=!ledger.Sound;SaveAlerts();};
+        tray.ContextMenuStrip.Items.Add(sound);
+        tray.ContextMenuStrip.Items.Add("Test / stop 5 sample alerts",null,(_,_)=>alerts.TestPreview());
         tray.ContextMenuStrip.Items.Add("Updates",null,(_,_)=>{Reveal();Send(new{type="openUpdates"});});
         tray.ContextMenuStrip.Items.Add(new ToolStripSeparator());
         tray.ContextMenuStrip.Items.Add("Exit Blink",null,(_,_)=>Quit());
@@ -81,7 +95,7 @@ internal sealed class Shell : Form
             }
             ready=false;close.Cancel();timer.Stop();tray.Visible=false;
         };
-        FormClosed+=(_,_)=>{timer.Dispose();tray.Dispose();waiter?.Unregister(null);signal?.Dispose();};
+        FormClosed+=(_,_)=>{alerts.Dispose();timer.Dispose();tray.Dispose();waiter?.Unregister(null);signal?.Dispose();};
     }
     void ApplyTrayIcon(){
         int px=(int)Math.Round(16d*DeviceDpi/96);
@@ -140,21 +154,38 @@ internal sealed class Shell : Form
         Send(new{type="sync",busy,accounts=accounts.Select(a=>new{address=a.Login.Address,status=a.Status,ready=a.Ready}),
              messages=changed?accounts.SelectMany(a=>a.Items).OrderByDescending(m=>m.At).ToArray():null});
     }
+    void SaveAlerts(){
+        if(smoke)return;
+        sound.Checked=ledger.Sound;
+        pending.Enabled=alerts.Count>0;
+        pending.Text=$"Pending emails ({alerts.Count})";
+        tray.Text=alerts.Count>0?$"Blink Desktop • {alerts.Count} pending":"Blink Desktop";
+        Send(new{type="alertStatus",count=alerts.Count,sound=ledger.Sound});
+        try{ledger.Save(root);saveFailure=false;}
+        catch(Exception){
+            if(!saveFailure)Send(new{type="notice",text="Could not save notification history. Check available disk space."});
+            saveFailure=true;
+        }
+    }
+    void OpenAlert(Letter m,bool sample){
+        Reveal();
+        Send(new{type="openLetter",letter=m,sample});
+    }
+    void Track(IEnumerable<Inbox> updated){
+        HashSet<string> added=[];
+        foreach(var box in updated.Where(x=>x.Synced)){
+            added.UnionWith(ledger.Merge(box.Login.Address,box.Generation,box.Highest,box.Tracked));
+        }
+        alerts.Reconcile(accounts.SelectMany(x=>x.Tracked),added);
+        SaveAlerts();
+    }
     async Task Sync()
     {
         if(!ready||busy||smoke||accounts.Count==0)return;
         busy=true;Render(false);
         try{
-            var counts=await Task.WhenAll(accounts.Select(a=>a.Refresh(close.Token)));
-            if(close.IsCancellationRequested)return;
-            var n=counts.Sum();
-            if(n>0){
-                var first=accounts[Array.FindIndex(counts,x=>x>0)];
-                string from=first.Items.FirstOrDefault(x=>x.Unread)?.Sender??"Gmail";
-                from=string.Concat(from.Where(c=>!char.IsControl(c))).Trim();
-                if(from.Length>65)from=from[..65]+"…";
-                tray.ShowBalloonTip(6000,n==1?"New email":n+" new emails",n==1?"From "+from:"Open Blink to read your latest mail.",ToolTipIcon.Info);
-            }
+            await Task.WhenAll(accounts.Select(a=>a.Refresh(close.Token,ledger.For(a.Login.Address))));
+            if(!close.IsCancellationRequested)Track(accounts);
         }finally{busy=false;Render(true);}
     }
     async Task Connect()
@@ -166,11 +197,11 @@ internal sealed class Shell : Form
         var inbox=new Inbox(form.Value);
         busy=true;Render(false);
         try{
-            await inbox.Refresh(close.Token);
+            await inbox.Refresh(close.Token,ledger.For(inbox.Login.Address));
             if(!inbox.Ready){Send(new{type="notice",text=inbox.Status});return;}
             var next=accounts.Where(a=>a.Login.Address!=inbox.Login.Address).Append(inbox).ToList();
             store.Save(next.Select(x=>x.Login).ToList());
-            accounts.Clear();accounts.AddRange(next);
+            accounts.Clear();accounts.AddRange(next);Track([inbox]);
             Send(new{type="connected"});
         } finally {busy=false;Render(true);}
     }
@@ -178,7 +209,7 @@ internal sealed class Shell : Form
         var selected=accounts.FirstOrDefault(a=>a.Login.Address==address);
         if(busy||selected==null||MessageBox.Show(this,"Disconnect "+address+" and clear its saved sign-in from Blink Desktop?","Disconnect account",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         store.Save(accounts.Where(x=>x!=selected).Select(a=>a.Login).ToList());
-        accounts.Remove(selected);Render(true);
+        accounts.Remove(selected);ledger.Accounts.Remove(address);Track([]);Render(true);
     }
     void UpdateState()=>Send(new{type="update",version=Updates.Current.ToString(3),busy=updating,text=updateText,
         available=release!=null&&release.Version>=Updates.Current?release.Version.ToString(3):null,downloaded=installer!=null});
@@ -212,14 +243,34 @@ internal sealed class Shell : Form
             ready=true;
             if(smoke){
                 string result=await view.CoreWebView2.ExecuteScriptAsync("(()=>{document.getElementById('updates').click();return document.getElementById('dialog').open && !!document.getElementById('checkNow') && !!document.getElementById('manage')})()");
-                Passed=result=="true";Quit();return;
+                try{
+                    if(result!="true")return;
+                    var pane=await view.CoreWebView2.ExecuteScriptAsync("(()=>{document.getElementById('dialog').close();document.getElementById('alerts').click();return !!document.getElementById('previewAlerts')})()");
+                    if(pane!="true")return;
+                    alerts.TestPreview();
+                    if(!alerts.Showing||alerts.Expanded)return;
+                    alerts.Toggle();
+                    if(!alerts.Expanded)return;
+                    alerts.CheckButtons();
+                    if(alerts.CurrentKey!="sample@example.com/1/5")return;
+                    alerts.Take(true);
+                    for(int attempt=0;attempt<30;attempt++){
+                        string opened=await view.CoreWebView2.ExecuteScriptAsync("document.getElementById('letter').innerText.includes('Monthly digest')");
+                        if(opened=="true"){Passed=true;break;}
+                        await Task.Delay(80);
+                    }
+                }finally{Quit();}
+                return;
             }
-            tray.Visible=true;Render(true);UpdateState();
+            tray.Visible=true;Render(true);UpdateState();SaveAlerts();
             if(background&&accounts.Count>0)Hide();
             timer.Start();await Sync();return;
         }
         if(!ready||smoke)return;
         switch(msg){
+            case "alerts":alerts.Expand();break;
+            case "sampleAlerts":alerts.TestPreview();break;
+            case "toggleSound":ledger.Sound=!ledger.Sound;SaveAlerts();break;
             case "connect":await Connect();break;
             case "sync":await Sync();break;
             case "gmail":Program.Launch("https://mail.google.com/");break;

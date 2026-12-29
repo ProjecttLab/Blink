@@ -66,8 +66,42 @@ $('updates').onclick=updates;
 $('manage').onclick=manage;
 $('sync').onclick=()=>{if(state.source!=='host')returnToInbox();if(devices.length)send('sync');else manage()};
 $('dialog').addEventListener('close',()=>{if(!$('dialog').open)activePane=''});
+let alertCount=0,soundOn=true;
+function refreshAlerts(){
+ $('alertsTitle').textContent=alertCount?`Notifications · ${alertCount}`:'Notifications';
+ if(activePane!=='alerts'||!$('pending'))return;
+ $('pending').hidden=!alertCount;
+ $('pending').textContent=`Review ${alertCount} email${alertCount===1?'':'s'}`;
+ $('previewAlerts').disabled=!!alertCount;
+ $('sound').textContent=soundOn?'Sound on · Mute':'Sound off · Unmute';
+}
+$('alerts').onclick=()=>{
+ activePane='alerts';
+ dialog('Notifications',`<p>New mail lights up the Blink icon above your taskbar. Click it for a short summary and priority estimate.</p>
+ <p><b>Low</b> · 1 ring<br><b>Medium</b> · 2 rings<br><b>High</b> · 3 rings</p>
+ <button id="pending" hidden></button><button id="sound"></button><button id="previewAlerts">Start / stop 5 sample alerts</button>
+ <p class="hint">Skip dismisses an alert only. Next keeps it in the queue. The samples use fictional messages and are available when your queue is empty.</p>`);
+ $('sound').onclick=()=>send('toggleSound');
+ $('pending').onclick=()=>{$('dialog').close();send('alerts')};
+ $('previewAlerts').onclick=()=>{$('dialog').close();send('sampleAlerts')};
+ refreshAlerts();
+};
+function openAlert(data){
+ if($('dialog').open)$('dialog').close();
+ const target=mailbox.find(m=>m.key===data.letter.key)??{...normalize(data.letter),key:data.letter.key};
+ if(data.sample){
+    replace([target],'files');
+    $('source').querySelector('span').textContent='Return to inbox';
+ }else{
+    replace(mailbox.includes(target)?mailbox:[target,...mailbox],'host');
+ }
+ select(target);$('page').focus({preventScroll:true});
+}
+
 host.addEventListener('message',({data})=>{
  switch(data.type){
+  case 'alertStatus':alertCount=data.count;soundOn=data.sound;refreshAlerts();break;
+  case 'openLetter':openAlert(data);break;
   case 'sync':
    devices=data.accounts;waiting=data.busy;
    if(data.messages)receive(data.messages);

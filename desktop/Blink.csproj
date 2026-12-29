@@ -11,7 +11,7 @@
     <AssemblyName>BlinkDesktop</AssemblyName>
     <Product>Blink Desktop</Product>
     <Company>ProjecttLab</Company>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <ApplicationIcon>..\reader\icons\Blink.ico</ApplicationIcon>
     <DebugType>None</DebugType>
     <DebugSymbols>false</DebugSymbols>
@@ -19,7 +19,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33"/>
     <PackageReference Include="MailKit" Version="5.2.0"/>
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0"/>
     <EmbeddedResource Include="ui.html" LogicalName="ui.html"/>
     <EmbeddedResource Include="..\reader\icons\Blink.ico" LogicalName="blink.ico"/>
   </ItemGroup>

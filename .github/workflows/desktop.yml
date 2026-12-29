@@ -36,7 +36,7 @@ jobs:
           }
           & $iscc /Qp desktop/Setup.iss
           if ($LASTEXITCODE) {throw 'Packaging failed'}
-      - name: Install, run update checks, reinstall and uninstall
+      - name: Install, test offline alerts, priority rings, navigation, updates and reinstall
         shell: pwsh
         run: |
           $target = Join-Path $env:RUNNER_TEMP 'BlinkInstallTest'
@@ -94,4 +94,4 @@ jobs:
           sha256sum Blink-Setup.exe > SHA256SUMS.txt
           gh release create "$tag" Blink-Setup.exe SHA256SUMS.txt --latest --target "$GITHUB_SHA" \
             --title "Blink Desktop $version for Windows x64" \
-            --notes "Install Blink-Setup.exe once. This separate Windows app has Gmail notifications, multiple accounts, a full message reader and Updates. Connect each account again with a dedicated Google app password where supported. Exit Blink from its tray menu to quit. No credentials are migrated from older apps. Requires WebView2. Installer is not Authenticode-signed."
+            --notes "Open Updates in Blink Desktop, or run Blink-Setup.exe. New mail now has a glowing desktop icon, one to three Windows sounds by estimated priority, and a numbered queue with summaries, Skip, Next and Open email. Use Notifications to try five sample messages. The first successful sync establishes a baseline. Requires WebView2. The installer is unsigned."

@@ -4,6 +4,7 @@ using System.Text.Json;
 using MailKit;
 using MailKit.Net.Imap;
 using MailKit.Security;
+using MailKit.Search;
 using MimeKit;
 
 namespace Blink;
@@ -40,15 +41,18 @@ internal sealed class Inbox(Login login)
     public Login Login { get; }=login;
     public List<Letter> Items { get; private set; }=[];
     public string Status { get; private set; }="Waiting for sync";
-    private uint? uidValidity;
-    private uint highWater;
+    public uint Generation {get;private set;}
+    public uint Highest {get;private set;}
+    public bool Synced {get;private set;}
+    public List<Letter> Tracked {get;private set;}=[];
     public bool Ready { get; private set; }
     public static bool ValidAddress(string input) =>
         input.Length<=254 && MailAddress.TryCreate(input,out var addr) &&
         addr.Address==input && !string.IsNullOrWhiteSpace(addr.Host) && addr.Host.Contains('.');
 
-    public async Task<int> Refresh(CancellationToken stop)
+    public async Task Refresh(CancellationToken stop,MailMark? mark=null)
     {
+        Synced=false;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(TimeSpan.FromSeconds(70));
         var ct=timeout.Token;
@@ -59,16 +63,32 @@ internal sealed class Inbox(Login login)
             await client.AuthenticateAsync(Login.Address,Login.Secret,ct);
             var inbox=client.Inbox;
             await inbox.OpenAsync(FolderAccess.ReadOnly,ct);
-            var previous=Items.ToDictionary(x=>x.Key);
+            var previous=Tracked.ToDictionary(x=>x.Key);
             var messages=new List<Letter>();
-            int fresh=0;
+            uint? pageEnd=null;
             uint max=0;
             if(inbox.Count>0)
             {
                 var parts=MessageSummaryItems.UniqueId|MessageSummaryItems.Envelope|
                         MessageSummaryItems.InternalDate|MessageSummaryItems.Flags|MessageSummaryItems.BodyStructure;
                 var summaries=await inbox.FetchAsync(Math.Max(0,inbox.Count-25),-1,parts,ct);
-                foreach(var m in summaries.OrderByDescending(x=>x.UniqueId.Id))
+                var all=summaries.Where(m=>m.UniqueId.IsValid).ToDictionary(m=>m.UniqueId.Id);
+                // Recover missed messages by IMAP UID, independent of the clock or sender date.
+                if(mark!=null&&mark.Generation==inbox.UidValidity){
+                    var extra=mark.Pending.ToHashSet();
+                    if(all.Count>0&&all.Keys.Min()>mark.Last&&mark.Last<uint.MaxValue){
+                        var range=new UniqueIdRange(new UniqueId(mark.Last+1),UniqueId.MaxValue);
+                        var missed=await inbox.SearchAsync(SearchQuery.Uids(range).And(SearchQuery.NotSeen),ct);
+                        var ids=missed.Where(uid=>uid.Id>mark.Last).OrderBy(uid=>uid.Id).ToArray();
+                        if(ids.Length>75)pageEnd=ids[74].Id;
+                        foreach(var uid in ids.Take(75))extra.Add(uid.Id);
+                    }
+                    var missing=extra.Where(x=>x>0&&!all.ContainsKey(x)).Select(x=>new UniqueId(x)).ToArray();
+                    if(missing.Length>0)
+                        foreach(var row in await inbox.FetchAsync(missing,parts,ct))
+                            if(row.UniqueId.IsValid)all[row.UniqueId.Id]=row;
+                }
+                foreach(var m in all.Values.OrderByDescending(x=>x.UniqueId.Id))
                 {
                     if(m.Envelope==null||!m.UniqueId.IsValid)continue;
                     string key=$"{Login.Address}/{inbox.UidValidity}/{m.UniqueId.Id}";
@@ -101,22 +121,23 @@ internal sealed class Inbox(Login login)
                             Login.Address,m.Envelope.Subject??"(No subject)",date.ToUnixTimeMilliseconds(),plain,html,unread,starred,filenames));
                     }
                     max=Math.Max(max,m.UniqueId.Id);
-                    if(unread&&uidValidity==inbox.UidValidity&&m.UniqueId.Id>highWater)fresh++;
+
                 }
             }
             uint generation=inbox.UidValidity;
             await client.DisconnectAsync(true,ct);
-            highWater=uidValidity==generation?Math.Max(max,highWater):max;
-            uidValidity=generation;
-            Items=messages;
+            Highest=pageEnd??max;
+            Generation=generation;
+            Items=messages.Take(25).ToList();
+            Tracked=pageEnd.HasValue?messages.Where(x=>AlertLog.Id(x)<=pageEnd.Value).ToList():messages;
+            Synced=true;
             Ready=true;
             Status="Synced at "+DateTime.Now.ToShortTimeString();
-            return fresh;
+            return;
         }
         catch(MailKit.Security.AuthenticationException){Status="Sign-in failed. Check the address and Google app password.";}
         catch(OperationCanceledException){Status="Sync timed out. Try refreshing.";}
         catch(Exception){Status="Gmail unavailable. Check the connection and IMAP access.";}
-        return 0;
     }
 }
 

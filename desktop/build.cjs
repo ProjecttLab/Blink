@@ -7,7 +7,7 @@ function swap(src,before,after){
 }
 let page=load('index.html').replace(/connect-src [^"]+/,"connect-src 'none'").replace('Blink · Mail reader','Blink Desktop');
 page=swap(page,'<button class="primary" id="open">','<button id="manage" class="primary"><i data-icon="mail"></i>Accounts</button><button id="open" hidden>');
-page=swap(page,'<div id="sideFooter">','<div id="sideFooter"><button id="sync"><i data-icon="refresh"></i><span id="syncStatus">Refresh inbox</span></button>');
+page=swap(page,'<div id="sideFooter">','<div id="sideFooter"><button id="alerts"><i data-icon="inbox"></i><span id="alertsTitle">Notifications</span></button><button id="sync"><i data-icon="refresh"></i><span id="syncStatus">Refresh inbox</span></button>');
 let app=swap(load('app.js'),'const paths={',"const paths={refresh:'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6',");
 app=swap(app,"host:'Reader options'","host:'Open saved emails'");
 let actions=swap(load('actions.js'),"$('source').onclick=options;","$('source').onclick=()=>state.source==='host'?$('files').click():returnToInbox();");
